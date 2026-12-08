@@ -51,10 +51,21 @@ async function fetchPlaceIds() {
 }
 
 async function fetchPlaceDetails(placeIds) {
-    const query = placeIds.join(',');
-    const response = await fetch(`https://games.rotunnel.com/v1/games/multiget-place-details?placeIds=${query}`);
-    if (!response.ok) throw new Error('Failed to fetch place details');
-    return response.json();
+    // multiget-place-details requires auth, so resolve each place's universe individually
+    const results = await Promise.all(placeIds.map(async placeId => {
+        try {
+            const response = await fetch(`https://apis.rotunnel.com/universes/v1/places/${placeId}/universe`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const { universeId } = await response.json();
+            return universeId ? { placeId, universeId } : null;
+        } catch (err) {
+            console.warn(`Failed to resolve universe for place ${placeId}:`, err);
+            return null;
+        }
+    }));
+    const details = results.filter(Boolean);
+    if (details.length === 0) throw new Error('Failed to fetch place details');
+    return details;
 }
 
 async function fetchGameStats(universeIds) {
